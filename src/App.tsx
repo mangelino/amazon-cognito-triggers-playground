@@ -2,6 +2,9 @@ import { useState, useCallback, useRef } from "react";
 import Editor from "@monaco-editor/react";
 import { triggers, type TriggerDefinition } from "./data/triggers";
 import { executeHandler, type ExecutionResult } from "./utils/executor";
+import LivePanel from "./components/LivePanel";
+
+type RightPanel = "sandbox" | "live";
 
 function App() {
   const [selectedTrigger, setSelectedTrigger] = useState<TriggerDefinition>(triggers[0]);
@@ -10,6 +13,7 @@ function App() {
   const [result, setResult] = useState<ExecutionResult | null>(null);
   const [running, setRunning] = useState(false);
   const [activeOutputTab, setActiveOutputTab] = useState<"result" | "logs">("result");
+  const [rightPanel, setRightPanel] = useState<RightPanel>("sandbox");
   const codeRef = useRef(code);
   const eventRef = useRef(eventJson);
 
@@ -63,6 +67,26 @@ function App() {
           <h1 className="text-lg font-semibold tracking-tight">Cognito Triggers Playground</h1>
         </div>
         <div className="flex items-center gap-3">
+          {/* Mode toggle */}
+          <div className="flex bg-gray-800 rounded-lg border border-gray-700 p-0.5">
+            <button
+              onClick={() => setRightPanel("sandbox")}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                rightPanel === "sandbox" ? "bg-gray-600 text-white" : "text-gray-400 hover:text-gray-300"
+              }`}
+            >
+              Sandbox
+            </button>
+            <button
+              onClick={() => setRightPanel("live")}
+              className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                rightPanel === "live" ? "bg-emerald-700 text-white" : "text-gray-400 hover:text-gray-300"
+              }`}
+            >
+              Live AWS
+            </button>
+          </div>
+
           <select
             value={selectedTrigger.triggerSource}
             onChange={handleTriggerChange}
@@ -74,18 +98,20 @@ function App() {
               </option>
             ))}
           </select>
-          <button
-            onClick={handleExecute}
-            disabled={running}
-            className="bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-          >
-            {running ? (
-              <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            ) : (
-              <span className="text-xs">&#9654;</span>
-            )}
-            {running ? "Running..." : "Execute"}
-          </button>
+          {rightPanel === "sandbox" && (
+            <button
+              onClick={handleExecute}
+              disabled={running}
+              className="bg-orange-600 hover:bg-orange-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-1.5 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+            >
+              {running ? (
+                <span className="inline-block w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+              ) : (
+                <span className="text-xs">&#9654;</span>
+              )}
+              {running ? "Running..." : "Execute"}
+            </button>
+          )}
         </div>
       </header>
 
@@ -125,81 +151,117 @@ function App() {
           </div>
         </div>
 
-        {/* Right: Event + Output */}
+        {/* Right panel */}
         <div className="w-[480px] flex flex-col min-h-0">
-          {/* Event editor */}
-          <div className="flex-1 flex flex-col min-h-0 border-b border-gray-800">
-            <div className="flex items-center justify-between px-3 py-1.5 bg-gray-900/80 border-b border-gray-800">
-              <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">Event Payload</span>
-              <button onClick={handleResetEvent} className="text-xs text-gray-500 hover:text-gray-300 transition-colors">
-                Reset
-              </button>
-            </div>
-            <div className="flex-1 min-h-0">
-              <Editor
-                height="100%"
-                defaultLanguage="json"
-                value={eventJson}
-                onChange={(v) => setEventJson(v || "")}
-                theme="vs-dark"
-                options={{
-                  minimap: { enabled: false },
-                  fontSize: 12,
-                  lineNumbers: "off",
-                  scrollBeyondLastLine: false,
-                  padding: { top: 8 },
-                  wordWrap: "on",
-                  tabSize: 2,
-                  folding: true,
-                }}
-              />
-            </div>
-          </div>
-
-          {/* Output */}
-          <div className="flex-1 flex flex-col min-h-0">
-            <div className="flex items-center gap-1 px-3 py-1.5 bg-gray-900/80 border-b border-gray-800">
-              <button
-                onClick={() => setActiveOutputTab("result")}
-                className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
-                  activeOutputTab === "result"
-                    ? "bg-gray-700 text-gray-200"
-                    : "text-gray-500 hover:text-gray-300"
-                }`}
-              >
-                Result
-              </button>
-              <button
-                onClick={() => setActiveOutputTab("logs")}
-                className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
-                  activeOutputTab === "logs"
-                    ? "bg-gray-700 text-gray-200"
-                    : "text-gray-500 hover:text-gray-300"
-                }`}
-              >
-                Logs{result && result.logs.length > 0 && (
-                  <span className="ml-1 text-[10px] bg-gray-600 px-1 rounded-full">{result.logs.length}</span>
-                )}
-              </button>
-              {result && (
-                <span className={`ml-auto text-[10px] font-mono ${result.success ? "text-green-400" : "text-red-400"}`}>
-                  {result.success ? "SUCCESS" : "ERROR"} &middot; {result.duration.toFixed(1)}ms
-                </span>
-              )}
-            </div>
-            <div className="flex-1 overflow-auto p-3 font-mono text-xs">
-              {!result ? (
-                <p className="text-gray-600 text-center mt-8">Click Execute to run the trigger</p>
-              ) : activeOutputTab === "result" ? (
-                <ResultView result={result} />
-              ) : (
-                <LogsView result={result} />
-              )}
-            </div>
-          </div>
+          {rightPanel === "sandbox" ? (
+            <SandboxPanel
+              eventJson={eventJson}
+              setEventJson={setEventJson}
+              handleResetEvent={handleResetEvent}
+              result={result}
+              activeOutputTab={activeOutputTab}
+              setActiveOutputTab={setActiveOutputTab}
+            />
+          ) : (
+            <LivePanel
+              currentTriggerSource={selectedTrigger.triggerSource}
+              currentCode={code}
+            />
+          )}
         </div>
       </div>
     </div>
+  );
+}
+
+function SandboxPanel({
+  eventJson,
+  setEventJson,
+  handleResetEvent,
+  result,
+  activeOutputTab,
+  setActiveOutputTab,
+}: {
+  eventJson: string;
+  setEventJson: (v: string) => void;
+  handleResetEvent: () => void;
+  result: ExecutionResult | null;
+  activeOutputTab: "result" | "logs";
+  setActiveOutputTab: (v: "result" | "logs") => void;
+}) {
+  return (
+    <>
+      {/* Event editor */}
+      <div className="flex-1 flex flex-col min-h-0 border-b border-gray-800">
+        <div className="flex items-center justify-between px-3 py-1.5 bg-gray-900/80 border-b border-gray-800">
+          <span className="text-xs font-medium text-gray-400 uppercase tracking-wider">Event Payload</span>
+          <button onClick={handleResetEvent} className="text-xs text-gray-500 hover:text-gray-300 transition-colors">
+            Reset
+          </button>
+        </div>
+        <div className="flex-1 min-h-0">
+          <Editor
+            height="100%"
+            defaultLanguage="json"
+            value={eventJson}
+            onChange={(v) => setEventJson(v || "")}
+            theme="vs-dark"
+            options={{
+              minimap: { enabled: false },
+              fontSize: 12,
+              lineNumbers: "off",
+              scrollBeyondLastLine: false,
+              padding: { top: 8 },
+              wordWrap: "on",
+              tabSize: 2,
+              folding: true,
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Output */}
+      <div className="flex-1 flex flex-col min-h-0">
+        <div className="flex items-center gap-1 px-3 py-1.5 bg-gray-900/80 border-b border-gray-800">
+          <button
+            onClick={() => setActiveOutputTab("result")}
+            className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
+              activeOutputTab === "result"
+                ? "bg-gray-700 text-gray-200"
+                : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            Result
+          </button>
+          <button
+            onClick={() => setActiveOutputTab("logs")}
+            className={`text-xs font-medium px-2 py-0.5 rounded transition-colors ${
+              activeOutputTab === "logs"
+                ? "bg-gray-700 text-gray-200"
+                : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            Logs{result && result.logs.length > 0 && (
+              <span className="ml-1 text-[10px] bg-gray-600 px-1 rounded-full">{result.logs.length}</span>
+            )}
+          </button>
+          {result && (
+            <span className={`ml-auto text-[10px] font-mono ${result.success ? "text-green-400" : "text-red-400"}`}>
+              {result.success ? "SUCCESS" : "ERROR"} &middot; {result.duration.toFixed(1)}ms
+            </span>
+          )}
+        </div>
+        <div className="flex-1 overflow-auto p-3 font-mono text-xs">
+          {!result ? (
+            <p className="text-gray-600 text-center mt-8">Click Execute to run the trigger</p>
+          ) : activeOutputTab === "result" ? (
+            <ResultView result={result} />
+          ) : (
+            <LogsView result={result} />
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
