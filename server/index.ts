@@ -244,11 +244,17 @@ app.post("/api/deploy", async (req, res) => {
     return;
   }
 
-  const { triggers: enabledTriggers } = req.body as { triggers: string[] };
+  const { triggers: enabledTriggers, lambdaVersion } = req.body as {
+    triggers: string[];
+    lambdaVersion?: "V1_0" | "V2_0" | "V3_0";
+  };
   if (!enabledTriggers || enabledTriggers.length === 0) {
     res.status(400).json({ error: "Select at least one trigger to deploy" });
     return;
   }
+
+  const selectedLambdaVersion = lambdaVersion || "V1_0";
+  log(`Lambda version: ${selectedLambdaVersion}`);
 
   state.status = "deploying";
   state.error = undefined;
@@ -372,10 +378,22 @@ app.post("/api/deploy", async (req, res) => {
 
     // 3. Create Cognito User Pool
     log("Creating Cognito User Pool...");
-    const lambdaConfig: Record<string, string> = {};
+    const lambdaConfig: Record<string, string | { LambdaVersion: string; LambdaArn: string }> = {};
+
+    // Build lambda config with proper structure for PreTokenGeneration
     for (const [triggerKey, arn] of Object.entries(state.lambdaFunctions)) {
-      if (TRIGGER_CONFIG_MAP[triggerKey]) {
-        lambdaConfig[TRIGGER_CONFIG_MAP[triggerKey]] = arn;
+      const configKey = TRIGGER_CONFIG_MAP[triggerKey];
+      if (!configKey) continue;
+
+      if (configKey === "PreTokenGeneration" && selectedLambdaVersion !== "V1_0") {
+        // Use PreTokenGenerationConfig for V2_0 and V3_0
+        lambdaConfig.PreTokenGenerationConfig = {
+          LambdaVersion: selectedLambdaVersion,
+          LambdaArn: arn,
+        };
+      } else {
+        // Use direct ARN for other triggers and V1_0
+        lambdaConfig[configKey] = arn;
       }
     }
 

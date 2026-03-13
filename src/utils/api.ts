@@ -43,8 +43,8 @@ export const api = {
     });
   },
 
-  deploy(triggers: string[]) {
-    return request("/deploy", { method: "POST", body: JSON.stringify({ triggers }) });
+  deploy(triggers: string[], lambdaVersion?: "V1_0" | "V2_0" | "V3_0") {
+    return request("/deploy", { method: "POST", body: JSON.stringify({ triggers, lambdaVersion }) });
   },
 
   teardown() {

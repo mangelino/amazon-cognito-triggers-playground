@@ -40,6 +40,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
   const [selectedTriggers, setSelectedTriggers] = useState<Set<string>>(
     new Set(Object.values(TRIGGER_KEY_MAP))
   );
+  const [lambdaVersion, setLambdaVersion] = useState<"V1_0" | "V2_0" | "V3_0">("V1_0");
 
   // Test state
   const [testEmail, setTestEmail] = useState("test@example.com");
@@ -159,7 +160,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
 
   const handleDeploy = async () => {
     try {
-      await api.deploy(Array.from(selectedTriggers));
+      await api.deploy(Array.from(selectedTriggers), lambdaVersion);
       setPolling(true);
       setTab("logs");
       // Poll immediately
@@ -356,6 +357,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
             credsSet={credsSet} onSetCredentials={handleSetCredentials}
             onClearCredentials={handleClearCredentials}
             selectedTriggers={selectedTriggers} toggleTrigger={toggleTrigger}
+            lambdaVersion={lambdaVersion} setLambdaVersion={setLambdaVersion}
             onDeploy={handleDeploy} onTeardown={handleTeardown}
             isDeployed={isDeployed} isBusy={isBusy} status={status}
           />
@@ -413,6 +415,7 @@ function SetupTab({
   region, setRegion,
   credsSet, onSetCredentials, onClearCredentials,
   selectedTriggers, toggleTrigger,
+  lambdaVersion, setLambdaVersion,
   onDeploy, onTeardown,
   isDeployed, isBusy, status,
 }: {
@@ -422,6 +425,7 @@ function SetupTab({
   region: string; setRegion: (v: string) => void;
   credsSet: boolean; onSetCredentials: () => void; onClearCredentials: () => void;
   selectedTriggers: Set<string>; toggleTrigger: (k: string) => void;
+  lambdaVersion: "V1_0" | "V2_0" | "V3_0"; setLambdaVersion: (v: "V1_0" | "V2_0" | "V3_0") => void;
   onDeploy: () => void; onTeardown: () => void;
   isDeployed: boolean; isBusy: boolean; status: DeploymentStatus | null;
 }) {
@@ -504,6 +508,57 @@ function SetupTab({
                 </label>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* Lambda Version (for PreTokenGeneration) */}
+      {credsSet && !isDeployed && selectedTriggers.has("PreTokenGeneration") && (
+        <div>
+          <h3 className="text-sm font-semibold text-gray-300 mb-2">Pre Token Generation Version</h3>
+          <div className="space-y-1.5 text-xs">
+            <label className="flex items-start gap-2 text-gray-400 hover:text-gray-300 cursor-pointer">
+              <input
+                type="radio"
+                name="lambdaVersion"
+                value="V1_0"
+                checked={lambdaVersion === "V1_0"}
+                onChange={() => setLambdaVersion("V1_0")}
+                className="mt-0.5 border-gray-600 bg-gray-800 text-orange-500 focus:ring-orange-500/50"
+              />
+              <div>
+                <div className="font-medium text-gray-300">V1_0 - Basic features</div>
+                <div className="text-[10px] text-gray-500">Standard event format</div>
+              </div>
+            </label>
+            <label className="flex items-start gap-2 text-gray-400 hover:text-gray-300 cursor-pointer">
+              <input
+                type="radio"
+                name="lambdaVersion"
+                value="V2_0"
+                checked={lambdaVersion === "V2_0"}
+                onChange={() => setLambdaVersion("V2_0")}
+                className="mt-0.5 border-gray-600 bg-gray-800 text-orange-500 focus:ring-orange-500/50"
+              />
+              <div>
+                <div className="font-medium text-gray-300">V2_0 - Access token customization</div>
+                <div className="text-[10px] text-gray-500">For user identities (groups, claims, scopes)</div>
+              </div>
+            </label>
+            <label className="flex items-start gap-2 text-gray-400 hover:text-gray-300 cursor-pointer">
+              <input
+                type="radio"
+                name="lambdaVersion"
+                value="V3_0"
+                checked={lambdaVersion === "V3_0"}
+                onChange={() => setLambdaVersion("V3_0")}
+                className="mt-0.5 border-gray-600 bg-gray-800 text-orange-500 focus:ring-orange-500/50"
+              />
+              <div>
+                <div className="font-medium text-gray-300">V3_0 - Extended customization</div>
+                <div className="text-[10px] text-gray-500">For user + machine identities (client credentials)</div>
+              </div>
+            </label>
           </div>
         </div>
       )}
