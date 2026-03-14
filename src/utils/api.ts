@@ -29,7 +29,7 @@ export interface UserInfo {
 }
 
 export const api = {
-  setCredentials(creds: { accessKeyId: string; secretAccessKey: string; sessionToken?: string; region: string }) {
+  setCredentials(creds: { accessKeyId?: string; secretAccessKey?: string; sessionToken?: string; region: string; useDefaultChain?: boolean }) {
     return request("/credentials", { method: "POST", body: JSON.stringify(creds) });
   },
 

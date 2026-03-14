@@ -30,6 +30,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
   const [polling, setPolling] = useState(false);
 
   // Credentials
+  const [useDefaultChain, setUseDefaultChain] = useState(false);
   const [accessKeyId, setAccessKeyId] = useState("");
   const [secretAccessKey, setSecretAccessKey] = useState("");
   const [sessionToken, setSessionToken] = useState("");
@@ -71,18 +72,20 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
     if (saved) {
       try {
         const creds = JSON.parse(saved);
+        setUseDefaultChain(creds.useDefaultChain || false);
         setAccessKeyId(creds.accessKeyId || "");
         setSecretAccessKey(creds.secretAccessKey || "");
         setSessionToken(creds.sessionToken || "");
         setRegion(creds.region || "us-east-1");
 
         // Auto-restore connection
-        if (creds.accessKeyId && creds.secretAccessKey) {
+        if (creds.useDefaultChain || (creds.accessKeyId && creds.secretAccessKey)) {
           api.setCredentials({
             accessKeyId: creds.accessKeyId,
             secretAccessKey: creds.secretAccessKey,
             sessionToken: creds.sessionToken || undefined,
             region: creds.region || "us-east-1",
+            useDefaultChain: creds.useDefaultChain,
           })
             .then(() => {
               setCredsSet(true);
@@ -133,10 +136,11 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
   const handleSetCredentials = async () => {
     try {
       const creds = {
-        accessKeyId,
-        secretAccessKey,
-        sessionToken: sessionToken || undefined,
+        accessKeyId: useDefaultChain ? undefined : accessKeyId,
+        secretAccessKey: useDefaultChain ? undefined : secretAccessKey,
+        sessionToken: useDefaultChain ? undefined : (sessionToken || undefined),
         region,
+        useDefaultChain,
       };
 
       // Save to sessionStorage
@@ -291,6 +295,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
 
   const handleClearCredentials = () => {
     sessionStorage.removeItem("cognito-playground-creds");
+    setUseDefaultChain(false);
     setAccessKeyId("");
     setSecretAccessKey("");
     setSessionToken("");
@@ -350,6 +355,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
       <div className="flex-1 overflow-auto p-3 text-xs">
         {tab === "setup" && (
           <SetupTab
+            useDefaultChain={useDefaultChain} setUseDefaultChain={setUseDefaultChain}
             accessKeyId={accessKeyId} setAccessKeyId={setAccessKeyId}
             secretAccessKey={secretAccessKey} setSecretAccessKey={setSecretAccessKey}
             sessionToken={sessionToken} setSessionToken={setSessionToken}
@@ -409,6 +415,7 @@ export default function LivePanel({ currentTriggerSource, currentCode }: LivePan
 // ── Sub-components ──────────────────────────────────────────────────────────
 
 function SetupTab({
+  useDefaultChain, setUseDefaultChain,
   accessKeyId, setAccessKeyId,
   secretAccessKey, setSecretAccessKey,
   sessionToken, setSessionToken,
@@ -419,6 +426,7 @@ function SetupTab({
   onDeploy, onTeardown,
   isDeployed, isBusy, status,
 }: {
+  useDefaultChain: boolean; setUseDefaultChain: (v: boolean) => void;
   accessKeyId: string; setAccessKeyId: (v: string) => void;
   secretAccessKey: string; setSecretAccessKey: (v: string) => void;
   sessionToken: string; setSessionToken: (v: string) => void;
@@ -444,21 +452,41 @@ function SetupTab({
       <div>
         <h3 className="text-sm font-semibold text-gray-300 mb-2">AWS Credentials</h3>
         <div className="space-y-2">
-          <div>
-            <label className={labelClass}>Access Key ID</label>
-            <input type="text" value={accessKeyId} onChange={(e) => setAccessKeyId(e.target.value)}
-              className={inputClass} placeholder="AKIA..." />
-          </div>
-          <div>
-            <label className={labelClass}>Secret Access Key</label>
-            <input type="password" value={secretAccessKey} onChange={(e) => setSecretAccessKey(e.target.value)}
-              className={inputClass} placeholder="wJalrXU..." />
-          </div>
-          <div>
-            <label className={labelClass}>Session Token (optional, for temp creds)</label>
-            <input type="password" value={sessionToken} onChange={(e) => setSessionToken(e.target.value)}
-              className={inputClass} placeholder="FwoGZX..." />
-          </div>
+          <label className="flex items-center gap-2 text-gray-400 hover:text-gray-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useDefaultChain}
+              onChange={(e) => setUseDefaultChain(e.target.checked)}
+              className="rounded border-gray-600 bg-gray-800 text-orange-500 focus:ring-orange-500/50"
+            />
+            <div>
+              <span className="text-xs text-gray-300">Use AWS Default Credential Chain</span>
+              <div className="text-[10px] text-gray-500">
+                From environment variables, ~/.aws/credentials, IAM role, etc.
+              </div>
+            </div>
+          </label>
+
+          {!useDefaultChain && (
+            <>
+              <div>
+                <label className={labelClass}>Access Key ID</label>
+                <input type="text" value={accessKeyId} onChange={(e) => setAccessKeyId(e.target.value)}
+                  className={inputClass} placeholder="AKIA..." />
+              </div>
+              <div>
+                <label className={labelClass}>Secret Access Key</label>
+                <input type="password" value={secretAccessKey} onChange={(e) => setSecretAccessKey(e.target.value)}
+                  className={inputClass} placeholder="wJalrXU..." />
+              </div>
+              <div>
+                <label className={labelClass}>Session Token (optional, for temp creds)</label>
+                <input type="password" value={sessionToken} onChange={(e) => setSessionToken(e.target.value)}
+                  className={inputClass} placeholder="FwoGZX..." />
+              </div>
+            </>
+          )}
+
           <div>
             <label className={labelClass}>Region</label>
             <select value={region} onChange={(e) => setRegion(e.target.value)} className={inputClass}>
@@ -466,7 +494,7 @@ function SetupTab({
             </select>
           </div>
           <div className="flex gap-2">
-            <button onClick={onSetCredentials} disabled={!accessKeyId || !secretAccessKey}
+            <button onClick={onSetCredentials} disabled={!useDefaultChain && (!accessKeyId || !secretAccessKey)}
               className="flex-1 bg-gray-700 hover:bg-gray-600 disabled:opacity-40 text-white py-1.5 rounded text-xs font-medium transition-colors">
               {credsSet ? "Update Credentials" : "Set Credentials"}
             </button>

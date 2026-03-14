@@ -113,29 +113,52 @@ function defaultLambdaCode(triggerKey: string): string {
 };`;
 }
 
-function initClients(credentials: { accessKeyId: string; secretAccessKey: string; sessionToken?: string; region: string }) {
-  const creds = {
-    accessKeyId: credentials.accessKeyId,
-    secretAccessKey: credentials.secretAccessKey,
-    ...(credentials.sessionToken ? { sessionToken: credentials.sessionToken } : {}),
-  };
-  state.region = credentials.region;
-  cognitoClient = new CognitoIdentityProviderClient({ region: credentials.region, credentials: creds });
-  lambdaClient = new LambdaClient({ region: credentials.region, credentials: creds });
-  iamClient = new IAMClient({ region: credentials.region, credentials: creds });
+function initClients(credentials?: { accessKeyId?: string; secretAccessKey?: string; sessionToken?: string; region: string }) {
+  const region = credentials?.region || "us-east-1";
+  state.region = region;
+
+  // If explicit credentials are provided, use them
+  if (credentials?.accessKeyId && credentials?.secretAccessKey) {
+    const creds = {
+      accessKeyId: credentials.accessKeyId,
+      secretAccessKey: credentials.secretAccessKey,
+      ...(credentials.sessionToken ? { sessionToken: credentials.sessionToken } : {}),
+    };
+    cognitoClient = new CognitoIdentityProviderClient({ region, credentials: creds });
+    lambdaClient = new LambdaClient({ region, credentials: creds });
+    iamClient = new IAMClient({ region, credentials: creds });
+    log("Using explicit credentials");
+  } else {
+    // Otherwise, use default credential chain (env vars, IAM role, etc.)
+    cognitoClient = new CognitoIdentityProviderClient({ region });
+    lambdaClient = new LambdaClient({ region });
+    iamClient = new IAMClient({ region });
+    log("Using default AWS credential chain");
+  }
 }
 
 // ── Routes ──────────────────────────────────────────────────────────────────
 
 // Configure credentials
 app.post("/api/credentials", (req, res) => {
-  const { accessKeyId, secretAccessKey, sessionToken, region } = req.body;
-  if (!accessKeyId || !secretAccessKey || !region) {
-    res.status(400).json({ error: "accessKeyId, secretAccessKey, and region are required" });
+  const { accessKeyId, secretAccessKey, sessionToken, region, useDefaultChain } = req.body;
+
+  // If useDefaultChain is true, use default AWS credential chain
+  if (useDefaultChain) {
+    initClients({ region: region || "us-east-1" });
+    log(`Using default AWS credential chain for region ${region || "us-east-1"}`);
+    res.json({ ok: true });
     return;
   }
-  initClients({ accessKeyId, secretAccessKey, sessionToken, region });
-  log(`Credentials configured for region ${region}`);
+
+  // Otherwise, require explicit credentials
+  if (!accessKeyId || !secretAccessKey) {
+    res.status(400).json({ error: "accessKeyId and secretAccessKey are required (or set useDefaultChain: true)" });
+    return;
+  }
+
+  initClients({ accessKeyId, secretAccessKey, sessionToken, region: region || "us-east-1" });
+  log(`Credentials configured for region ${region || "us-east-1"}`);
   res.json({ ok: true });
 });
 
